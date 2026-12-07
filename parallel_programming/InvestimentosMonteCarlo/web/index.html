@@ -1,0 +1,581 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Monte Carlo MPI</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&family=Manrope:wght@600;700;800&display=swap">
+<style>
+/* Layout: painel de leitura em uma coluna larga; hero com números-chave + trajetórias simuladas,
+   depois gráficos em grade de 2 colunas que empilham no celular. */
+:root {
+  --bg: #f4f6f9;
+  --surface: #ffffff;
+  --fg: #12161c;
+  --muted: #5a6473;
+  --faint: #8b94a2;
+  --line: #e1e5eb;
+  --grid: #edf0f4;
+  --chip: #eaeef3;
+  --s1: #2a78d6;   /* 250 mil */
+  --s2: #eb6834;   /* 1 milhão */
+  --s3: #1baf7a;   /* 4 milhões */
+  --seq: #9aa3b0;
+  --path: #5a6473;
+  --good: #0f8a4f;
+  --band: rgba(90, 100, 115, .06);
+  --shadow: 0 1px 2px rgba(18, 22, 28, .04), 0 4px 16px rgba(18, 22, 28, .05);
+  --f-display: "Manrope", "Segoe UI", system-ui, sans-serif;
+  --f-body: "Inter", "Segoe UI", system-ui, -apple-system, sans-serif;
+  --f-mono: "JetBrains Mono", ui-monospace, Consolas, monospace;
+  --r: 14px;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #0e1115; --surface: #161a20; --fg: #eceff3; --muted: #a0a9b6; --faint: #737d8b;
+    --line: #262c35; --grid: #1e232a; --chip: #222831;
+    --s1: #3987e5; --s2: #d95926; --s3: #199e70; --seq: #5d6673; --path: #a0a9b6; --good: #34c27e;
+    --band: rgba(160, 170, 185, .05);
+    --shadow: 0 1px 2px rgba(0, 0, 0, .3);
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #0e1115; --surface: #161a20; --fg: #eceff3; --muted: #a0a9b6; --faint: #737d8b;
+  --line: #262c35; --grid: #1e232a; --chip: #222831;
+  --s1: #3987e5; --s2: #d95926; --s3: #199e70; --seq: #5d6673; --path: #a0a9b6; --good: #34c27e;
+  --band: rgba(160, 170, 185, .05);
+  --shadow: 0 1px 2px rgba(0, 0, 0, .3);
+  color-scheme: dark;
+}
+
+* { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body {
+  margin: 0; background: var(--bg); color: var(--fg);
+  font: 15px/1.55 var(--f-body);
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+  padding-block: 0 48px;
+}
+.wrap { max-width: 1120px; margin: 0 auto; display: grid; gap: 28px; }
+h1, h2, h3 { font-family: var(--f-display); text-wrap: balance; margin: 0; letter-spacing: -.01em; }
+h1 { font-size: clamp(1.9rem, 4.6vw, 2.9rem); line-height: 1.08; font-weight: 800; }
+h2 { font-size: 1.3rem; font-weight: 700; }
+h3 { font-size: 1rem; font-weight: 700; }
+p { margin: 0; }
+.eyebrow { font: 500 .72rem/1 var(--f-mono); letter-spacing: .12em; text-transform: uppercase; color: var(--muted); }
+.lead { color: var(--muted); max-width: 62ch; }
+.num { font-family: var(--f-mono); font-variant-numeric: tabular-nums; }
+code { white-space: nowrap; font-family: var(--f-mono); font-size: .88em; background: var(--chip); padding: 1px 5px; border-radius: 5px; }
+
+/* topo */
+.top { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap;
+  padding-block: 20px 4px; border-bottom: 1px solid var(--line); }
+.brand { display: flex; align-items: center; gap: 10px; font: 700 .95rem var(--f-display); }
+.brand svg { flex: none; }
+.top .meta { color: var(--muted); font-size: .82rem; }
+
+/* hero */
+.hero { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.05fr); gap: 32px; align-items: center; padding-top: 12px; }
+.hero-text { display: grid; gap: 16px; min-width: 0; }
+.kpis { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin-top: 4px; }
+.kpi { display: grid; gap: 4px; padding: 14px 14px 12px; background: var(--surface); border: 1px solid var(--line); border-radius: var(--r); min-width: 0; }
+.kpi .v { font: 600 1.55rem/1.1 var(--f-mono); font-variant-numeric: tabular-nums; }
+.kpi .l { color: var(--muted); font-size: .8rem; line-height: 1.35; }
+.kpi .v small { font-size: .9rem; color: var(--muted); font-weight: 500; }
+.ok { color: var(--good); }
+.paths { background: var(--surface); border: 1px solid var(--line); border-radius: var(--r); padding: 14px 14px 10px; box-shadow: var(--shadow); min-width: 0; }
+.paths canvas { display: block; width: 100%; height: 270px; }
+.paths .cap { display: flex; justify-content: space-between; gap: 10px; flex-wrap: wrap; color: var(--muted); font-size: .78rem; padding-top: 8px; }
+.key { display: inline-flex; align-items: center; gap: 6px; }
+.key i { width: 14px; height: 2px; border-radius: 2px; display: inline-block; }
+
+/* controles */
+.bar { display: flex; justify-content: space-between; align-items: end; gap: 16px; flex-wrap: wrap; }
+.seg { display: inline-flex; background: var(--chip); border-radius: 999px; padding: 3px; gap: 2px; flex-wrap: wrap; }
+.seg button { font: 500 .85rem var(--f-body); color: var(--muted); background: transparent; border: 0; border-radius: 999px; padding: 7px 14px; cursor: pointer; display: inline-flex; align-items: center; gap: 7px; }
+.seg button[aria-pressed="true"] { background: var(--surface); color: var(--fg); box-shadow: 0 1px 3px rgba(0,0,0,.12); }
+.seg button:hover { color: var(--fg); }
+.dot { width: 9px; height: 9px; border-radius: 50%; display: inline-block; }
+button:focus-visible, label:focus-within, input:focus-visible { outline: 2px solid var(--s1); outline-offset: 2px; }
+
+/* cartões e gráficos */
+.grid2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+.card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--r); padding: 18px 18px 14px; display: grid; gap: 10px; min-width: 0; }
+.card-head { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; flex-wrap: wrap; }
+.card-head p { color: var(--muted); font-size: .82rem; }
+.legend { display: flex; gap: 6px 14px; flex-wrap: wrap; font-size: .8rem; color: var(--muted); }
+.legend button { font: inherit; color: inherit; background: none; border: 0; padding: 2px 0; display: inline-flex; align-items: center; gap: 6px; cursor: pointer; }
+.legend button[aria-pressed="false"] { opacity: .4; text-decoration: line-through; }
+.legend .ref { display: inline-flex; align-items: center; gap: 6px; }
+.legend .ref i { width: 16px; border-top: 2px dashed var(--faint); display: inline-block; }
+.legend .ref i.dotted { border-top-style: dotted; }
+.chart { position: relative; min-width: 0; }
+.chart svg { display: block; width: 100%; overflow: visible; }
+.chart text { font-family: var(--f-mono); font-size: 11px; fill: var(--muted); }
+.tip { position: absolute; pointer-events: none; background: var(--fg); color: var(--bg); border-radius: 10px; padding: 8px 10px; font-size: .78rem; line-height: 1.45; min-width: 150px; box-shadow: 0 6px 20px rgba(0,0,0,.18); opacity: 0; transition: opacity .12s; z-index: 2; }
+.tip.on { opacity: 1; }
+.tip b { font-family: var(--f-display); }
+.tip .row { display: flex; justify-content: space-between; gap: 14px; font-family: var(--f-mono); font-variant-numeric: tabular-nums; }
+.tip .row span:first-child { display: inline-flex; align-items: center; gap: 6px; font-family: var(--f-body); }
+
+/* verificação */
+.verif { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
+.price .v { font: 600 1.7rem/1.1 var(--f-mono); font-variant-numeric: tabular-nums; }
+.price .v small { font-size: .95rem; color: var(--muted); font-weight: 400; }
+.price .sub { color: var(--muted); font-size: .82rem; }
+.ci { position: relative; height: 34px; margin-top: 4px; }
+.ci .axis { position: absolute; left: 0; right: 0; top: 16px; border-top: 1px solid var(--line); }
+.ci .range { position: absolute; top: 12px; height: 9px; border-radius: 5px; background: color-mix(in srgb, var(--s1) 22%, transparent); border: 1.5px solid var(--s1); }
+.ci .mk { position: absolute; top: 6px; width: 2px; height: 21px; background: var(--fg); border-radius: 1px; }
+.ci .mk.bs { background: var(--good); }
+.ci .lab { position: absolute; top: 27px; font: 10px var(--f-mono); color: var(--muted); transform: translateX(-50%); white-space: nowrap; }
+.badge { display: inline-flex; align-items: center; gap: 6px; background: color-mix(in srgb, var(--good) 13%, transparent); color: var(--good); border-radius: 999px; padding: 3px 10px; font-size: .78rem; font-weight: 600; width: fit-content; }
+.badge.bad { background: color-mix(in srgb, #e34948 15%, transparent); color: #e34948; }
+
+/* tabela */
+.tablewrap { overflow-x: auto; border: 1px solid var(--line); border-radius: var(--r); background: var(--surface); }
+table { border-collapse: collapse; width: 100%; font-size: .84rem; min-width: 620px; }
+th, td { padding: 9px 14px; text-align: right; border-bottom: 1px solid var(--line); white-space: nowrap; }
+th:first-child, td:first-child { text-align: left; }
+thead th { font: 500 .7rem var(--f-mono); letter-spacing: .08em; text-transform: uppercase; color: var(--muted); background: var(--bg); }
+tbody tr:last-child td { border-bottom: 0; }
+td { font-family: var(--f-mono); font-variant-numeric: tabular-nums; }
+td:first-child { font-family: var(--f-body); font-weight: 500; }
+td.best { font-weight: 600; color: var(--good); }
+.eff { display: inline-flex; align-items: center; gap: 8px; justify-content: flex-end; }
+.eff i { display: inline-block; width: 46px; height: 5px; border-radius: 3px; background: var(--chip); position: relative; overflow: hidden; }
+.eff i b { position: absolute; inset: 0 auto 0 0; background: var(--fg); opacity: .55; border-radius: 3px; }
+
+/* notas */
+.notes { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
+.note { display: grid; gap: 6px; align-content: start; min-width: 0; }
+.note p { color: var(--muted); font-size: .88rem; }
+.note .tag { font: 500 .7rem var(--f-mono); letter-spacing: .1em; text-transform: uppercase; color: var(--fg); }
+
+.foot { display: flex; justify-content: space-between; gap: 16px; flex-wrap: wrap; align-items: center; color: var(--muted); font-size: .82rem; border-top: 1px solid var(--line); padding-top: 18px; }
+.file { display: inline-flex; align-items: center; gap: 8px; cursor: pointer; border: 1px dashed var(--faint); border-radius: 999px; padding: 7px 14px; color: var(--fg); }
+.file input { position: absolute; width: 1px; height: 1px; opacity: 0; }
+.drop { outline: 2px dashed var(--s1); outline-offset: -8px; }
+.err { color: #e34948; }
+
+@media (max-width: 900px) {
+  .hero { grid-template-columns: minmax(0, 1fr); gap: 20px; }
+  .grid2, .verif, .notes { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 480px) {
+  .kpis { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+  .kpi:last-child { grid-column: 1 / -1; }
+  .kpi .v { font-size: 1.3rem; }
+  .paths canvas { height: 220px; }
+  .card { padding: 14px 12px 10px; }
+}
+@media (prefers-reduced-motion: reduce) { .tip { transition: none; } }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <header class="top">
+    <div class="brand">
+      <svg width="22" height="22" viewBox="0 0 22 22" aria-hidden="true"><path d="M2 16 L6 12 L9 14 L13 7 L16 9 L20 3" fill="none" style="stroke:var(--fg)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><circle cx="20" cy="3" r="2" style="fill:var(--s3)"/></svg>
+      Monte Carlo · MPI
+    </div>
+    <div class="meta">Ryzen 5 5600G · 6 núcleos / 12 threads · MPICH 4.0</div>
+  </header>
+
+  <section class="hero">
+    <div class="hero-text">
+      <span class="eyebrow">Precificação de opções · memória distribuída</span>
+      <h1>Milhões de trajetórias de preço, divididas entre processos MPI</h1>
+      <p class="lead">Cada trajetória simula 252 pregões de uma ação pelo Movimento Browniano Geométrico. A média dos
+        pagamentos dá o preço de uma <em>call</em> europeia (conferida com Black-Scholes) e de uma asiática.
+        As trajetórias são independentes, então cada processo simula a sua parte e só 4 números trafegam no final.</p>
+      <div class="kpis" id="kpis"></div>
+    </div>
+    <figure class="paths" style="margin:0">
+      <canvas id="paths" aria-label="Amostra de 70 trajetórias simuladas do preço da ação"></canvas>
+      <figcaption class="cap">
+        <span>70 trajetórias de amostra · S₀ = 100 · σ = 20% · 1 ano</span>
+        <span class="key"><i style="background:var(--s3)"></i>termina acima de K = 100</span>
+      </figcaption>
+    </figure>
+  </section>
+
+  <div class="bar">
+    <div style="display:grid;gap:6px">
+      <span class="eyebrow">Tamanho da entrada</span>
+      <div class="seg" id="sizes" role="group" aria-label="Tamanho da entrada"></div>
+    </div>
+    <p class="lead" style="font-size:.85rem;max-width:46ch">Média de <span id="nreps">5</span> execuções por configuração.
+      Speedup <code>S = Ts / Tp</code>, eficiência <code>E = S / p</code>.</p>
+  </div>
+
+  <section class="grid2">
+    <article class="card">
+      <div class="card-head"><h2>Speedup</h2><p>em relação à versão sequencial</p></div>
+      <div class="legend" id="leg-speed"></div>
+      <div class="chart" id="ch-speed"></div>
+    </article>
+    <article class="card">
+      <div class="card-head"><h2>Eficiência</h2><p>quanto de cada processo é aproveitado</p></div>
+      <div class="legend" id="leg-eff"></div>
+      <div class="chart" id="ch-eff"></div>
+    </article>
+  </section>
+
+  <article class="card">
+    <div class="card-head"><h2 id="t-title">Tempo de execução</h2><p>barra = média · pontos = cada execução</p></div>
+    <div class="chart" id="ch-time"></div>
+  </article>
+
+  <section style="display:grid;gap:14px">
+    <div class="card-head"><h2>O resultado paralelo é o mesmo?</h2><p id="v-sub"></p></div>
+    <div class="verif" id="verif"></div>
+  </section>
+
+  <section style="display:grid;gap:14px">
+    <h2>Todos os números</h2>
+    <div class="tablewrap"><table id="tbl"></table></div>
+  </section>
+
+  <section class="notes">
+    <div class="note"><span class="tag">Comunicação</span><p>Um <code>MPI_Bcast</code> no início e um <code>MPI_Reduce</code> de 4 valores no fim: cerca de 0,1 ms por execução. O tempo perdido não está na rede.</p></div>
+    <div class="note"><span class="tag">Núcleos físicos</span><p>Acima de 6 processos, dois dividem o mesmo núcleo (SMT) e disputam as unidades de ponto flutuante: dobrar de 6 para 12 processos rende só +31%. Com 12, não sobra CPU para o sistema, então o tempo fica mais sensível a outros programas.</p></div>
+    <div class="note"><span class="tag">Lei de Amdahl</span><p>A parte serial do código é quase zero, mas as medidas se comportam como se ~6% fosse serial (Karp-Flatt). Esses 6% vêm da queda do clock turbo com mais núcleos ativos e do SMT.</p></div>
+  </section>
+
+  <footer class="foot">
+    <span id="src">Dados: <code>resultados.csv</code> via <code>web/dados.js</code></span>
+    <label class="file" id="drop">
+      <input type="file" id="file" accept=".csv,text/csv">
+      <svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><path d="M7 10V2M3.5 5.5 7 2l3.5 3.5M2 12h10" fill="none" style="stroke:currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      Abrir outro resultados.csv
+    </label>
+  </footer>
+</div>
+
+<script src="dados.js"></script>
+<script>
+"use strict";
+/* ------------------------------------------------------------ dados */
+const BS = 10.450584;                                   /* Black-Scholes, mesmos parâmetros do C */
+const HW_1M = { eu: 0.028827, as: 0.015656 };           /* meia largura do IC 95% com 1 milhão */
+const SERIES = ["--s1", "--s2", "--s3"];
+
+const fmt = (v, d = 2) => v.toLocaleString("pt-BR", { minimumFractionDigits: d, maximumFractionDigits: d });
+const nomeN = n => n >= 1e6 ? `${fmt(n / 1e6, 0)} ${n === 1e6 ? "milhão" : "milhões"}` : `${fmt(n / 1e3, 0)} mil`;
+const curtoN = n => n >= 1e6 ? `${n / 1e6}M` : `${n / 1e3}k`;
+const mean = a => a.reduce((s, x) => s + x, 0) / a.length;
+const sd = a => a.length < 2 ? 0 : Math.sqrt(a.reduce((s, x) => s + (x - mean(a)) ** 2, 0) / (a.length - 1));
+
+let D;            /* dados agregados */
+let estado = { n: null, ocultas: new Set() };
+
+function carregar(csv) {
+  const linhas = csv.trim().split(/\r?\n/);
+  const cab = linhas.shift().split(",");
+  const rows = linhas.map(l => { const c = l.split(","); const o = {}; cab.forEach((k, i) => o[k] = c[i]); return o; })
+    .map(r => ({ v: r.versao, p: +r.procs, n: +r.trajetorias, t: +r.tempo, eu: r.call_europeia, as: r.call_asiatica }));
+  if (!rows.length || rows.some(r => !r.v || isNaN(r.t))) throw new Error("formato inesperado");
+  const ns = [...new Set(rows.map(r => r.n))].sort((a, b) => a - b);
+  const ps = [...new Set(rows.filter(r => r.v === "mpi").map(r => r.p))].sort((a, b) => a - b);
+  const runs = (v, p, n) => rows.filter(r => r.v === v && r.p === p && r.n === n).map(r => r.t);
+  const agg = {};
+  for (const n of ns) {
+    const seq = runs("sequencial", 1, n);
+    const ts = mean(seq);
+    agg[n] = { seq: { runs: seq, m: ts, s: sd(seq) }, mpi: {} };
+    for (const p of ps) {
+      const r = runs("mpi", p, n), m = mean(r);
+      agg[n].mpi[p] = { runs: r, m, s: sd(r), S: ts / m, E: ts / m / p };
+    }
+    const ref = rows.find(r => r.v === "sequencial" && r.n === n);
+    const mpiRows = rows.filter(r => r.v === "mpi" && r.n === n);
+    agg[n].preco = { eu: +ref.eu, as: +ref.as, euTxt: ref.eu, asTxt: ref.as,
+      iguais: mpiRows.filter(r => r.eu === ref.eu && r.as === ref.as).length, total: mpiRows.length };
+  }
+  const reps = Math.max(...ns.map(n => agg[n].seq.runs.length));
+  /* fração serial de Karp-Flatt média (p de 2 a 8, maior entrada) para a curva de Amdahl */
+  const nMax = ns[ns.length - 1];
+  const kf = ps.filter(p => p > 1 && p <= 8).map(p => (1 / agg[nMax].mpi[p].S - 1 / p) / (1 - 1 / p));
+  return { rows, ns, ps, agg, reps, f: kf.length ? mean(kf) : 0, nMax };
+}
+
+/* ------------------------------------------------------------ hero: trajetórias */
+function rngFactory(seed) {               /* mulberry32 + Box-Muller, determinístico */
+  let a = seed >>> 0;
+  const u = () => { a = (a + 0x6D2B79F5) >>> 0; let t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return (((t ^ (t >>> 14)) >>> 0) + 1) / 4294967297; };
+  return () => Math.sqrt(-2 * Math.log(u())) * Math.cos(2 * Math.PI * u());
+}
+const AMOSTRA = (() => {
+  const z = rngFactory(20261130), dt = 1 / 252, drift = (0.05 - 0.02) * dt, vol = 0.2 * Math.sqrt(dt), out = [];
+  for (let k = 0; k < 70; k++) { let S = 100; const p = [S]; for (let i = 0; i < 252; i++) { S *= Math.exp(drift + vol * z()); p.push(S); } out.push(p); }
+  return out;
+})();
+function desenharTrajetorias() {
+  const cv = document.getElementById("paths"), dpr = window.devicePixelRatio || 1;
+  const w = cv.clientWidth, h = cv.clientHeight;
+  cv.width = w * dpr; cv.height = h * dpr;
+  const g = cv.getContext("2d"); g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, w, h);
+  const st = getComputedStyle(document.documentElement), cor = k => st.getPropertyValue(k).trim();
+  const all = AMOSTRA.flat(), lo = Math.min(...all) * .97, hi = Math.max(...all) * 1.02;
+  const ml = 34, mb = 18, X = i => ml + (w - ml - 4) * i / 252, Y = v => 4 + (h - mb - 8) * (1 - (v - lo) / (hi - lo));
+  g.font = `10px ${cor("--f-mono")}`; g.fillStyle = cor("--faint"); g.textAlign = "right";
+  for (const v of [60, 80, 100, 120, 140, 160, 180].filter(v => v > lo && v < hi)) {
+    g.fillText(v, ml - 6, Y(v) + 3);
+    g.strokeStyle = cor("--grid"); g.lineWidth = 1; g.beginPath(); g.moveTo(ml, Y(v)); g.lineTo(w - 4, Y(v)); g.stroke();
+  }
+  g.textAlign = "center";
+  [["jan", 0], ["jul", 126], ["dez", 252]].forEach(([t, i]) => g.fillText(t, Math.min(Math.max(X(i), ml + 8), w - 12), h - 3));
+  for (const p of AMOSTRA) {
+    const itm = p[252] > 100;
+    g.strokeStyle = itm ? cor("--s3") : cor("--path");
+    g.globalAlpha = itm ? .55 : .22; g.lineWidth = 1.1;
+    g.beginPath(); g.moveTo(X(0), Y(p[0]));
+    for (let i = 1; i <= 252; i++) g.lineTo(X(i), Y(p[i]));
+    g.stroke();
+  }
+  g.globalAlpha = 1; g.setLineDash([5, 4]); g.strokeStyle = cor("--fg"); g.lineWidth = 1.2;
+  g.beginPath(); g.moveTo(ml, Y(100)); g.lineTo(w - 4, Y(100)); g.stroke(); g.setLineDash([]);
+  g.fillStyle = cor("--fg"); g.textAlign = "left"; g.fillText("K", ml + 4, Y(100) - 5);
+}
+/* ------------------------------------------------------------ gráfico de linhas */
+function tip(host) {
+  let el = host.querySelector(".tip");
+  if (!el) { el = document.createElement("div"); el.className = "tip"; host.appendChild(el); }
+  return el;
+}
+function posTip(el, host, x, y) {
+  const w = el.offsetWidth, hw = host.clientWidth;
+  el.style.left = Math.max(0, Math.min(hw - w, x + 14 > hw - w ? x - w - 14 : x + 14)) + "px";
+  el.style.top = Math.max(0, y - el.offsetHeight / 2) + "px";
+}
+
+function linhas(host, cfg) {
+  const W = host.clientWidth, H = Math.round(Math.max(230, Math.min(320, W * .64)));
+  const m = { l: 40, r: 14, t: 12, b: 34 }, pw = W - m.l - m.r, ph = H - m.t - m.b;
+  const xs = D.ps, x0 = xs[0], x1 = xs[xs.length - 1];
+  const X = x => m.l + pw * (x - x0) / (x1 - x0), Y = y => m.t + ph * (1 - y / cfg.yMax);
+  let s = `<svg viewBox="0 0 ${W} ${H}" height="${H}" role="img" aria-label="${cfg.aria}">`;
+  /* faixa SMT: p acima dos 6 núcleos físicos */
+  if (x1 > 6) {
+    s += `<rect x="${X(6)}" y="${m.t}" width="${X(x1) - X(6)}" height="${ph}" style="fill:var(--band)"/>`;
+    s += `<text x="${X(x1) - 6}" y="${m.t + ph - 8}" text-anchor="end" style="fill:var(--faint)">SMT · 2 proc./núcleo</text>`;
+  }
+  for (const v of cfg.ticks) {
+    s += `<line x1="${m.l}" x2="${W - m.r}" y1="${Y(v)}" y2="${Y(v)}" style="stroke:var(--grid)"/>`;
+    s += `<text x="${m.l - 8}" y="${Y(v) + 4}" text-anchor="end">${cfg.fy(v)}</text>`;
+  }
+  s += `<line x1="${m.l}" x2="${W - m.r}" y1="${m.t + ph}" y2="${m.t + ph}" style="stroke:var(--line)"/>`;
+  for (const x of xs) s += `<text x="${X(x)}" y="${H - 14}" text-anchor="middle">${x}</text>`;
+  s += `<text x="${m.l + pw / 2}" y="${H}" text-anchor="middle" style="font-size:10px;fill:var(--faint)">processos (p)</text>`;
+  for (const r of cfg.refs) {
+    const pts = r.pts.map(([x, y]) => `${X(x).toFixed(1)},${Y(Math.min(y, cfg.yMax)).toFixed(1)}`).join(" ");
+    s += `<polyline points="${pts}" fill="none" style="stroke:var(--faint)" stroke-width="1.5" stroke-dasharray="${r.dash}"/>`;
+  }
+  D.ns.forEach((n, i) => {
+    if (estado.ocultas.has(n)) return;
+    const c = `var(${SERIES[i % 3]})`, foco = estado.n === n || estado.n === "todos";
+    const pts = xs.map(p => `${X(p).toFixed(1)},${Y(cfg.val(n, p)).toFixed(1)}`).join(" ");
+    s += `<polyline points="${pts}" fill="none" style="stroke:${c};opacity:${foco ? 1 : .35}" stroke-width="2" stroke-linejoin="round"/>`;
+    for (const p of xs) s += `<circle cx="${X(p)}" cy="${Y(cfg.val(n, p))}" r="4" style="fill:${c};stroke:var(--surface);opacity:${foco ? 1 : .35}" stroke-width="2"/>`;
+  });
+  s += `<line class="cross" x1="0" x2="0" y1="${m.t}" y2="${m.t + ph}" style="stroke:var(--faint);display:none" stroke-width="1"/>`;
+  s += `<rect x="${m.l - 10}" y="0" width="${pw + 20}" height="${H}" fill="transparent" class="hit"/></svg>`;
+  host.innerHTML = s;
+  const t = tip(host), svg = host.querySelector("svg"), cross = svg.querySelector(".cross");
+  const mover = ev => {
+    const bx = svg.getBoundingClientRect(), x = (ev.clientX - bx.left) * W / bx.width;
+    const p = xs.reduce((a, b) => Math.abs(X(b) - x) < Math.abs(X(a) - x) ? b : a);
+    cross.setAttribute("x1", X(p)); cross.setAttribute("x2", X(p)); cross.style.display = "";
+    let h = `<b>p = ${p}</b>${p > 6 ? ' <span style="opacity:.7">· SMT</span>' : ""}`;
+    D.ns.forEach((n, i) => { if (!estado.ocultas.has(n)) h += `<div class="row"><span><i class="dot" style="background:var(${SERIES[i % 3]})"></i>${nomeN(n)}</span><span>${cfg.ft(cfg.val(n, p))}</span></div>`; });
+    for (const r of cfg.refs) h += `<div class="row" style="opacity:.75"><span>${r.nome}</span><span>${cfg.ft(r.f(p))}</span></div>`;
+    t.innerHTML = h; t.classList.add("on");
+    posTip(t, host, X(p) * bx.width / W, (ev.clientY - bx.top));
+  };
+  svg.addEventListener("pointermove", mover);
+  svg.addEventListener("pointerdown", mover);
+  svg.addEventListener("pointerleave", () => { t.classList.remove("on"); cross.style.display = "none"; });
+}
+
+function legenda(id, refs) {
+  const el = document.getElementById(id);
+  el.innerHTML = D.ns.map((n, i) => `<button type="button" data-n="${n}" aria-pressed="${!estado.ocultas.has(n)}"><i class="dot" style="background:var(${SERIES[i % 3]})"></i>${nomeN(n)}</button>`).join("")
+    + refs.map(r => `<span class="ref"><i class="${r.dash === "2 3" ? "dotted" : ""}"></i>${r.nome}</span>`).join("");
+  el.querySelectorAll("button").forEach(b => b.onclick = () => {
+    const n = +b.dataset.n;
+    if (estado.ocultas.has(n)) estado.ocultas.delete(n); else if (estado.ocultas.size < D.ns.length - 1) estado.ocultas.add(n);
+    render();
+  });
+}
+
+/* ------------------------------------------------------------ gráfico de barras */
+function barras(host, n) {
+  const a = D.agg[n], idx = D.ns.indexOf(n), cor = `var(${SERIES[idx % 3]})`;
+  const cats = [{ k: "seq", nome: "sequencial", d: a.seq }, ...D.ps.map(p => ({ k: p, nome: `p = ${p}`, d: a.mpi[p] }))];
+  const W = host.clientWidth, H = Math.round(Math.max(230, Math.min(300, W * .36)));
+  const m = { l: 44, r: 8, t: 22, b: 34 }, pw = W - m.l - m.r, ph = H - m.t - m.b;
+  const vmax = Math.max(...cats.flatMap(c => c.d.runs)) * 1.08;
+  const passo = [0.05, 0.1, 0.2, 0.25, 0.5, 1, 2, 2.5, 5, 10].find(s => vmax / s <= 6) || 10;
+  const Y = v => m.t + ph * (1 - v / vmax), slot = pw / cats.length, bw = Math.min(56, slot * .58);
+  let s = `<svg viewBox="0 0 ${W} ${H}" height="${H}" role="img" aria-label="Tempo médio por número de processos, ${nomeN(n)} trajetórias">`;
+  for (let v = 0; v <= vmax; v += passo) {
+    s += `<line x1="${m.l}" x2="${W - m.r}" y1="${Y(v)}" y2="${Y(v)}" style="stroke:var(--grid)"/>`;
+    s += `<text x="${m.l - 8}" y="${Y(v) + 4}" text-anchor="end">${fmt(v, passo < 1 ? (passo < .1 ? 2 : 1) : 0)}</text>`;
+  }
+  s += `<text x="${m.l - 8}" y="${m.t - 8}" text-anchor="end" style="fill:var(--faint);font-size:10px">s</text>`;
+  cats.forEach((c, i) => {
+    const cx = m.l + slot * (i + .5), x = cx - bw / 2, y = Y(c.d.m), h = m.t + ph - y, r = Math.min(4, h);
+    const fill = c.k === "seq" ? "var(--seq)" : cor;
+    s += `<path d="M${x},${m.t + ph} V${y + r} Q${x},${y} ${x + r},${y} H${x + bw - r} Q${x + bw},${y} ${x + bw},${y + r} V${m.t + ph} Z" style="fill:${fill}" opacity=".9"/>`;
+    c.d.runs.forEach((v, j) => {
+      const jx = cx + (j - (c.d.runs.length - 1) / 2) * Math.min(6, bw / 7);
+      s += `<circle cx="${jx}" cy="${Y(v)}" r="2.6" style="fill:var(--fg);stroke:var(--surface)" stroke-width="1.2" opacity=".75"/>`;
+    });
+    if (W > 520 || i % 2 === 0 || i === cats.length - 1)
+      s += `<text x="${cx}" y="${Math.min(y, Y(Math.max(...c.d.runs))) - 8}" text-anchor="middle" style="fill:var(--fg)">${fmt(c.d.m, c.d.m < 10 ? 2 : 1)}</text>`;
+    s += `<text x="${cx}" y="${H - 14}" text-anchor="middle">${c.k === "seq" ? "seq" : c.k}</text>`;
+    s += `<rect class="hb" data-i="${i}" x="${m.l + slot * i}" y="${m.t}" width="${slot}" height="${ph}" fill="transparent"/>`;
+  });
+  s += `<line x1="${m.l}" x2="${W - m.r}" y1="${m.t + ph}" y2="${m.t + ph}" style="stroke:var(--line)"/>`;
+  s += `<text x="${m.l + pw / 2}" y="${H}" text-anchor="middle" style="font-size:10px;fill:var(--faint)">processos (p)</text></svg>`;
+  host.innerHTML = s;
+  const t = tip(host), svg = host.querySelector("svg");
+  svg.querySelectorAll(".hb").forEach(r => {
+    const mostra = ev => {
+      const c = cats[+r.dataset.i], bx = svg.getBoundingClientRect();
+      let h = `<b>${c.nome}</b><div class="row"><span>média</span><span>${fmt(c.d.m, 3)} s</span></div>
+        <div class="row"><span>desvio</span><span>± ${fmt(c.d.s, 3)} s</span></div>
+        <div class="row"><span>mín – máx</span><span>${fmt(Math.min(...c.d.runs), 2)} – ${fmt(Math.max(...c.d.runs), 2)}</span></div>`;
+      if (c.k !== "seq") h += `<div class="row"><span>speedup</span><span>${fmt(c.d.S)}×</span></div><div class="row"><span>eficiência</span><span>${fmt(c.d.E * 100, 0)}%</span></div>`;
+      t.innerHTML = h; t.classList.add("on");
+      posTip(t, host, (m.l + slot * (+r.dataset.i + .5)) * bx.width / W, ev.clientY - bx.top);
+    };
+    r.addEventListener("pointermove", mostra); r.addEventListener("pointerdown", mostra);
+    r.addEventListener("pointerleave", () => t.classList.remove("on"));
+  });
+}
+
+/* ------------------------------------------------------------ blocos de texto */
+function kpis() {
+  let best = { S: 0 };
+  for (const n of D.ns) for (const p of D.ps) if (D.agg[n].mpi[p].S > best.S) best = { S: D.agg[n].mpi[p].S, p, n };
+  const a = D.agg[D.nMax], pb = D.ps.reduce((x, y) => a.mpi[y].m < a.mpi[x].m ? y : x);
+  const iguais = D.ns.reduce((s, n) => s + D.agg[n].preco.iguais, 0), total = D.ns.reduce((s, n) => s + D.agg[n].preco.total, 0);
+  document.getElementById("kpis").innerHTML = `
+    <div class="kpi"><span class="v">${fmt(best.S)}<small>×</small></span><span class="l">maior speedup<br>p = ${best.p}, ${nomeN(best.n)}</span></div>
+    <div class="kpi"><span class="v">${fmt(a.mpi[pb].m, 1)}<small> s</small></span><span class="l">${nomeN(D.nMax)} com p = ${pb}<br>(sequencial: ${fmt(a.seq.m, 1)} s)</span></div>
+    <div class="kpi"><span class="v ${iguais === total ? "ok" : ""}">${iguais}<small>/${total}</small></span><span class="l">execuções MPI com preço<br>idêntico ao sequencial</span></div>`;
+}
+
+function verificacao(n) {
+  const pr = D.agg[n].preco, k = Math.sqrt(1e6 / n);
+  const hwEu = HW_1M.eu * k, hwAs = HW_1M.as * k;
+  const lo = Math.min(pr.eu - hwEu, BS) - hwEu * .6, hi = Math.max(pr.eu + hwEu, BS) + hwEu * .6;
+  const P = v => ((v - lo) / (hi - lo) * 100).toFixed(2) + "%";
+  const dentro = Math.abs(pr.eu - BS) <= hwEu;
+  document.getElementById("v-sub").textContent = `${nomeN(n)} de trajetórias · IC 95% aproximado`;
+  const ok = pr.iguais === pr.total;
+  document.getElementById("verif").innerHTML = `
+    <article class="card price">
+      <span class="eyebrow">Call europeia</span>
+      <span class="v">${fmt(pr.eu, 4)} <small>± ${fmt(hwEu, 4)}</small></span>
+      <div class="ci" aria-label="Intervalo de confiança e valor de Black-Scholes">
+        <div class="axis"></div>
+        <div class="range" style="left:${P(pr.eu - hwEu)};width:calc(${P(pr.eu + hwEu)} - ${P(pr.eu - hwEu)})"></div>
+        <div class="mk" style="left:${P(pr.eu)}"></div>
+        <div class="mk bs" style="left:${P(BS)}"></div>
+      </div>
+      <span class="sub">Black-Scholes = <b class="num">${fmt(BS, 4)}</b> · diferença ${fmt(pr.eu - BS, 4)}</span>
+      <span class="badge ${dentro ? "" : "bad"}">${dentro ? "✓ valor exato dentro do intervalo" : "fora do intervalo"}</span>
+    </article>
+    <article class="card price">
+      <span class="eyebrow">Call asiática</span>
+      <span class="v">${fmt(pr.as, 4)} <small>± ${fmt(hwAs, 4)}</small></span>
+      <span class="sub">Paga a média do ano menos K. Não tem fórmula fechada, então a simulação é o único jeito de obter o preço.</span>
+    </article>
+    <article class="card price">
+      <span class="eyebrow">Sequencial × MPI</span>
+      <span class="v ${ok ? "ok" : ""}">${pr.iguais}<small>/${pr.total}</small></span>
+      <span class="sub">execuções MPI (p = ${D.ps.join(", ")}) com as 10 casas iguais à sequencial: <span class="num">${pr.euTxt}</span></span>
+      <span class="sub">Cada bloco de 4096 trajetórias tem sua própria semente, então o número de processos não muda os números sorteados.</span>
+    </article>`;
+}
+
+function tabela() {
+  const best = {};
+  D.ns.forEach(n => best[n] = D.ps.reduce((x, y) => D.agg[n].mpi[y].S > D.agg[n].mpi[x].S ? y : x));
+  let h = `<thead><tr><th>Processos</th>${D.ns.map(n => `<th>Tempo ${curtoN(n)}</th>`).join("")}${D.ns.map(n => `<th>S ${curtoN(n)}</th>`).join("")}${D.ns.map(n => `<th>E ${curtoN(n)}</th>`).join("")}</tr></thead><tbody>`;
+  h += `<tr><td>sequencial</td>${D.ns.map(n => `<td>${fmt(D.agg[n].seq.m, 3)} <span style="color:var(--faint)">± ${fmt(D.agg[n].seq.s, 3)}</span></td>`).join("")}${D.ns.map(() => "<td>—</td>").join("")}${D.ns.map(() => "<td>—</td>").join("")}</tr>`;
+  for (const p of D.ps) {
+    h += `<tr><td>MPI p = ${p}</td>`;
+    h += D.ns.map(n => `<td>${fmt(D.agg[n].mpi[p].m, 3)} <span style="color:var(--faint)">± ${fmt(D.agg[n].mpi[p].s, 3)}</span></td>`).join("");
+    h += D.ns.map(n => `<td class="${best[n] === p ? "best" : ""}">${fmt(D.agg[n].mpi[p].S)}×</td>`).join("");
+    h += D.ns.map(n => { const e = D.agg[n].mpi[p].E; return `<td><span class="eff">${fmt(e * 100, 0)}%<i><b style="width:${Math.min(100, e * 100)}%"></b></i></span></td>`; }).join("");
+    h += "</tr>";
+  }
+  document.getElementById("tbl").innerHTML = h + "</tbody>";
+}
+
+function seletor() {
+  const el = document.getElementById("sizes");
+  el.innerHTML = D.ns.map((n, i) => `<button type="button" data-n="${n}" aria-pressed="${estado.n === n}"><i class="dot" style="background:var(${SERIES[i % 3]})"></i>${nomeN(n)}</button>`).join("");
+  el.querySelectorAll("button").forEach(b => b.onclick = () => { estado.n = +b.dataset.n; estado.ocultas.delete(estado.n); render(); });
+}
+
+/* ------------------------------------------------------------ render */
+function render() {
+  seletor(); kpis(); tabela(); verificacao(estado.n);
+  document.getElementById("nreps").textContent = D.reps;
+  const f = D.f, pmax = D.ps[D.ps.length - 1];
+  const smax = Math.max(pmax, ...D.ns.flatMap(n => D.ps.map(p => D.agg[n].mpi[p].S)));
+  const yMax = Math.ceil(smax / 2) * 2;
+  const refsS = [
+    { nome: "ideal (S = p)", dash: "5 4", pts: D.ps.map(p => [p, p]), f: p => p },
+    { nome: `Amdahl, f = ${fmt(f * 100, 1)}%`, dash: "2 3", pts: D.ps.map(p => [p, 1 / (f + (1 - f) / p)]), f: p => 1 / (f + (1 - f) / p) },
+  ];
+  const refsE = [{ nome: "ideal (100%)", dash: "5 4", pts: D.ps.map(p => [p, 1]), f: () => 1 }];
+  legenda("leg-speed", refsS); legenda("leg-eff", refsE);
+  linhas(document.getElementById("ch-speed"), {
+    aria: "Speedup por número de processos", yMax, ticks: Array.from({ length: yMax / 2 + 1 }, (_, i) => i * 2),
+    fy: v => v, ft: v => fmt(v) + "×", val: (n, p) => D.agg[n].mpi[p].S, refs: refsS });
+  linhas(document.getElementById("ch-eff"), {
+    aria: "Eficiência por número de processos", yMax: 1.1, ticks: [0, .25, .5, .75, 1],
+    fy: v => fmt(v * 100, 0) + "%", ft: v => fmt(v * 100, 1) + "%", val: (n, p) => D.agg[n].mpi[p].E, refs: refsE });
+  document.getElementById("t-title").textContent = `Tempo de execução · ${nomeN(estado.n)}`;
+  barras(document.getElementById("ch-time"), estado.n);
+  desenharTrajetorias();
+}
+
+function iniciar(csv, origem) {
+  try {
+    D = carregar(csv);
+    if (!D.ns.includes(estado.n)) estado.n = D.nMax;
+    estado.ocultas = new Set([...estado.ocultas].filter(n => D.ns.includes(n)));
+    document.getElementById("src").innerHTML = `Dados: <code>${origem}</code> · ${D.rows.length} execuções`;
+    render();
+  } catch (e) {
+    document.getElementById("src").innerHTML = `<span class="err">Não consegui ler ${origem}: ${e.message}. Use o resultados.csv gerado pelo benchmark.sh.</span>`;
+  }
+}
+
+/* abrir outro CSV (botão ou arrastar e soltar na página) */
+const lerArquivo = f => f && f.text().then(t => iniciar(t, f.name));
+document.getElementById("file").addEventListener("change", e => lerArquivo(e.target.files[0]));
+document.addEventListener("dragover", e => { e.preventDefault(); document.body.classList.add("drop"); });
+document.addEventListener("dragleave", e => { if (!e.relatedTarget) document.body.classList.remove("drop"); });
+document.addEventListener("drop", e => { e.preventDefault(); document.body.classList.remove("drop"); lerArquivo(e.dataTransfer.files[0]); });
+
+let rt; addEventListener("resize", () => { clearTimeout(rt); rt = setTimeout(() => D && render(), 120); });
+matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => D && render());
+
+if (window.RESULTADOS_CSV) iniciar(window.RESULTADOS_CSV, "resultados.csv");
+else document.getElementById("src").innerHTML = `<span class="err">web/dados.js não encontrado. Rode <code>python3 analisar.py</code> ou abra o resultados.csv pelo botão.</span>`;
+</script>
+</body>
+</html>

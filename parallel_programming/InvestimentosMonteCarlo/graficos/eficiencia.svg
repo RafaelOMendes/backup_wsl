@@ -1,0 +1,64 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="560" height="380" viewBox="0 0 560 380" font-family="Helvetica, Arial, sans-serif" font-size="12">
+<rect width="560" height="380" fill="white"/>
+<text x="280.0" y="22" text-anchor="middle" font-size="15" font-weight="bold">Eficiência (E = S / p)</text>
+<line x1="64" x2="430" y1="328.0" y2="328.0" stroke="#e3e3e3"/>
+<text x="56" y="332.0" text-anchor="end">0%</text>
+<line x1="64" x2="430" y1="280.0" y2="280.0" stroke="#e3e3e3"/>
+<text x="56" y="284.0" text-anchor="end">20%</text>
+<line x1="64" x2="430" y1="232.0" y2="232.0" stroke="#e3e3e3"/>
+<text x="56" y="236.0" text-anchor="end">40%</text>
+<line x1="64" x2="430" y1="184.0" y2="184.0" stroke="#e3e3e3"/>
+<text x="56" y="188.0" text-anchor="end">60%</text>
+<line x1="64" x2="430" y1="136.0" y2="136.0" stroke="#e3e3e3"/>
+<text x="56" y="140.0" text-anchor="end">80%</text>
+<line x1="64" x2="430" y1="88.0" y2="88.0" stroke="#e3e3e3"/>
+<text x="56" y="92.0" text-anchor="end">100%</text>
+<line x1="64" x2="430" y1="40.0" y2="40.0" stroke="#e3e3e3"/>
+<text x="56" y="44.0" text-anchor="end">120%</text>
+<line x1="94.5" x2="94.5" y1="328" y2="333" stroke="#333"/>
+<text x="94.5" y="347" text-anchor="middle">1</text>
+<line x1="125.0" x2="125.0" y1="328" y2="333" stroke="#333"/>
+<text x="125.0" y="347" text-anchor="middle">2</text>
+<line x1="186.0" x2="186.0" y1="328" y2="333" stroke="#333"/>
+<text x="186.0" y="347" text-anchor="middle">4</text>
+<line x1="247.0" x2="247.0" y1="328" y2="333" stroke="#333"/>
+<text x="247.0" y="347" text-anchor="middle">6</text>
+<line x1="308.0" x2="308.0" y1="328" y2="333" stroke="#333"/>
+<text x="308.0" y="347" text-anchor="middle">8</text>
+<line x1="430.0" x2="430.0" y1="328" y2="333" stroke="#333"/>
+<text x="430.0" y="347" text-anchor="middle">12</text>
+<line x1="64" x2="430" y1="328" y2="328" stroke="#333"/>
+<line x1="64" x2="64" y1="40" y2="328" stroke="#333"/>
+<text x="247.0" y="368" text-anchor="middle">número de processos (p)</text>
+<text transform="translate(16 184.0) rotate(-90)" text-anchor="middle">eficiência</text>
+<polyline points="94.5,88.0 125.0,88.0 186.0,88.0 247.0,88.0 308.0,88.0 430.0,88.0" fill="none" stroke="#888" stroke-dasharray="5 4" stroke-width="1.5"/>
+<line x1="442" x2="464" y1="50" y2="50" stroke="#888" stroke-dasharray="5 4" stroke-width="1.5"/>
+<text x="470" y="54">ideal</text>
+<polyline points="94.5,88.2 125.0,109.8 186.0,120.3 247.0,155.2 308.0,170.5 430.0,214.3" fill="none" stroke="#2a6fdb" stroke-width="2.2"/>
+<circle cx="94.5" cy="88.2" r="3.5" fill="#2a6fdb"/>
+<circle cx="125.0" cy="109.8" r="3.5" fill="#2a6fdb"/>
+<circle cx="186.0" cy="120.3" r="3.5" fill="#2a6fdb"/>
+<circle cx="247.0" cy="155.2" r="3.5" fill="#2a6fdb"/>
+<circle cx="308.0" cy="170.5" r="3.5" fill="#2a6fdb"/>
+<circle cx="430.0" cy="214.3" r="3.5" fill="#2a6fdb"/>
+<line x1="442" x2="464" y1="72" y2="72" stroke="#2a6fdb" stroke-width="2.2"/>
+<text x="470" y="76">250k trajetórias</text>
+<polyline points="94.5,78.4 125.0,109.2 186.0,109.9 247.0,135.1 308.0,179.9 430.0,210.6" fill="none" stroke="#e8743b" stroke-width="2.2"/>
+<circle cx="94.5" cy="78.4" r="3.5" fill="#e8743b"/>
+<circle cx="125.0" cy="109.2" r="3.5" fill="#e8743b"/>
+<circle cx="186.0" cy="109.9" r="3.5" fill="#e8743b"/>
+<circle cx="247.0" cy="135.1" r="3.5" fill="#e8743b"/>
+<circle cx="308.0" cy="179.9" r="3.5" fill="#e8743b"/>
+<circle cx="430.0" cy="210.6" r="3.5" fill="#e8743b"/>
+<line x1="442" x2="464" y1="94" y2="94" stroke="#e8743b" stroke-width="2.2"/>
+<text x="470" y="98">1M trajetórias</text>
+<polyline points="94.5,89.0 125.0,101.7 186.0,117.7 247.0,146.4 308.0,165.4 430.0,209.3" fill="none" stroke="#19a979" stroke-width="2.2"/>
+<circle cx="94.5" cy="89.0" r="3.5" fill="#19a979"/>
+<circle cx="125.0" cy="101.7" r="3.5" fill="#19a979"/>
+<circle cx="186.0" cy="117.7" r="3.5" fill="#19a979"/>
+<circle cx="247.0" cy="146.4" r="3.5" fill="#19a979"/>
+<circle cx="308.0" cy="165.4" r="3.5" fill="#19a979"/>
+<circle cx="430.0" cy="209.3" r="3.5" fill="#19a979"/>
+<line x1="442" x2="464" y1="116" y2="116" stroke="#19a979" stroke-width="2.2"/>
+<text x="470" y="120">4M trajetórias</text>
+</svg>

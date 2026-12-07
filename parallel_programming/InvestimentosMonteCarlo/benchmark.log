@@ -1,0 +1,106 @@
+>> sequencial n=250000 rep=1
+>> sequencial n=250000 rep=2
+>> sequencial n=250000 rep=3
+>> sequencial n=250000 rep=4
+>> sequencial n=250000 rep=5
+>> mpi p=1 n=250000 rep=1
+>> mpi p=1 n=250000 rep=2
+>> mpi p=1 n=250000 rep=3
+>> mpi p=1 n=250000 rep=4
+>> mpi p=1 n=250000 rep=5
+>> mpi p=2 n=250000 rep=1
+>> mpi p=2 n=250000 rep=2
+>> mpi p=2 n=250000 rep=3
+>> mpi p=2 n=250000 rep=4
+>> mpi p=2 n=250000 rep=5
+>> mpi p=4 n=250000 rep=1
+>> mpi p=4 n=250000 rep=2
+>> mpi p=4 n=250000 rep=3
+>> mpi p=4 n=250000 rep=4
+>> mpi p=4 n=250000 rep=5
+>> mpi p=6 n=250000 rep=1
+>> mpi p=6 n=250000 rep=2
+>> mpi p=6 n=250000 rep=3
+>> mpi p=6 n=250000 rep=4
+>> mpi p=6 n=250000 rep=5
+>> mpi p=8 n=250000 rep=1
+>> mpi p=8 n=250000 rep=2
+>> mpi p=8 n=250000 rep=3
+>> mpi p=8 n=250000 rep=4
+>> mpi p=8 n=250000 rep=5
+>> mpi p=12 n=250000 rep=1
+>> mpi p=12 n=250000 rep=2
+>> mpi p=12 n=250000 rep=3
+>> mpi p=12 n=250000 rep=4
+>> mpi p=12 n=250000 rep=5
+>> sequencial n=1000000 rep=1
+>> sequencial n=1000000 rep=2
+>> sequencial n=1000000 rep=3
+>> sequencial n=1000000 rep=4
+>> sequencial n=1000000 rep=5
+>> mpi p=1 n=1000000 rep=1
+>> mpi p=1 n=1000000 rep=2
+>> mpi p=1 n=1000000 rep=3
+>> mpi p=1 n=1000000 rep=4
+>> mpi p=1 n=1000000 rep=5
+>> mpi p=2 n=1000000 rep=1
+>> mpi p=2 n=1000000 rep=2
+>> mpi p=2 n=1000000 rep=3
+>> mpi p=2 n=1000000 rep=4
+>> mpi p=2 n=1000000 rep=5
+>> mpi p=4 n=1000000 rep=1
+>> mpi p=4 n=1000000 rep=2
+>> mpi p=4 n=1000000 rep=3
+>> mpi p=4 n=1000000 rep=4
+>> mpi p=4 n=1000000 rep=5
+>> mpi p=6 n=1000000 rep=1
+>> mpi p=6 n=1000000 rep=2
+>> mpi p=6 n=1000000 rep=3
+>> mpi p=6 n=1000000 rep=4
+>> mpi p=6 n=1000000 rep=5
+>> mpi p=8 n=1000000 rep=1
+>> mpi p=8 n=1000000 rep=2
+>> mpi p=8 n=1000000 rep=3
+>> mpi p=8 n=1000000 rep=4
+>> mpi p=8 n=1000000 rep=5
+>> mpi p=12 n=1000000 rep=1
+>> mpi p=12 n=1000000 rep=2
+>> mpi p=12 n=1000000 rep=3
+>> mpi p=12 n=1000000 rep=4
+>> mpi p=12 n=1000000 rep=5
+>> sequencial n=4000000 rep=1
+>> sequencial n=4000000 rep=2
+>> sequencial n=4000000 rep=3
+>> sequencial n=4000000 rep=4
+>> sequencial n=4000000 rep=5
+>> mpi p=1 n=4000000 rep=1
+>> mpi p=1 n=4000000 rep=2
+>> mpi p=1 n=4000000 rep=3
+>> mpi p=1 n=4000000 rep=4
+>> mpi p=1 n=4000000 rep=5
+>> mpi p=2 n=4000000 rep=1
+>> mpi p=2 n=4000000 rep=2
+>> mpi p=2 n=4000000 rep=3
+>> mpi p=2 n=4000000 rep=4
+>> mpi p=2 n=4000000 rep=5
+>> mpi p=4 n=4000000 rep=1
+>> mpi p=4 n=4000000 rep=2
+>> mpi p=4 n=4000000 rep=3
+>> mpi p=4 n=4000000 rep=4
+>> mpi p=4 n=4000000 rep=5
+>> mpi p=6 n=4000000 rep=1
+>> mpi p=6 n=4000000 rep=2
+>> mpi p=6 n=4000000 rep=3
+>> mpi p=6 n=4000000 rep=4
+>> mpi p=6 n=4000000 rep=5
+>> mpi p=8 n=4000000 rep=1
+>> mpi p=8 n=4000000 rep=2
+>> mpi p=8 n=4000000 rep=3
+>> mpi p=8 n=4000000 rep=4
+>> mpi p=8 n=4000000 rep=5
+>> mpi p=12 n=4000000 rep=1
+>> mpi p=12 n=4000000 rep=2
+>> mpi p=12 n=4000000 rep=3
+>> mpi p=12 n=4000000 rep=4
+>> mpi p=12 n=4000000 rep=5
+Pronto: resultados.csv

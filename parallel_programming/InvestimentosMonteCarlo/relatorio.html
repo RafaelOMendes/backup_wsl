@@ -1,0 +1,223 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<title>Monte Carlo com MPI</title>
+<style>
+  @page { size: A4; margin: 18mm 16mm; }
+  body { font-family: "Segoe UI", Helvetica, Arial, sans-serif; font-size: 10.5pt; line-height: 1.45; color: #1d1d1d; background: #fff; max-width: 820px; margin: 0 auto; }
+  h1 { font-size: 20pt; margin: 0 0 4px; }
+  h2 { font-size: 13.5pt; margin: 22px 0 6px; border-bottom: 1px solid #ccc; padding-bottom: 3px; }
+  h3 { font-size: 11pt; margin: 14px 0 4px; }
+  .sub { color: #555; margin-bottom: 14px; }
+  table { border-collapse: collapse; margin: 6px 0 10px; font-size: 9.5pt; }
+  th, td { border: 1px solid #bbb; padding: 3px 8px; text-align: right; }
+  th:first-child, td:first-child { text-align: left; }
+  th { background: #eef2f7; }
+  code, pre { font-family: Consolas, "Courier New", monospace; font-size: 9pt; }
+  pre { background: #f5f5f5; border: 1px solid #ddd; padding: 6px 8px; white-space: pre-wrap; }
+  .fig { text-align: center; margin: 8px 0; page-break-inside: avoid; }
+  .fig img { width: 82%; }
+  .figs2 { display: flex; gap: 6px; page-break-inside: avoid; }
+  .figs2 > * { width: 50%; }
+  .nota { font-size: 9pt; color: #555; }
+  h2, h3 { page-break-after: avoid; }
+  table { page-break-inside: avoid; }
+</style>
+</head>
+<body>
+
+<h1>Precificação de opções por Monte Carlo com MPI</h1>
+<div class="sub">Programação Paralela — versão sequencial × versão paralela em memória distribuída (MPI)<br>
+Grupo: Rafael e Samuel</div>
+
+<h2>1. Problema</h2>
+<p>Uma opção de compra (<i>call</i>) dá o direito de comprar uma ação por um preço fixo <i>K</i> numa data futura <i>T</i>.
+Seu preço justo é o valor esperado do pagamento, trazido a valor presente. Supondo que o preço da ação siga um
+Movimento Browniano Geométrico, cada passo de tempo é simulado por</p>
+<pre>S(t+dt) = S(t) · exp( (r − σ²/2)·dt + σ·√dt·Z ),   Z ~ N(0,1)</pre>
+<p>Para cada trajetória são simulados 252 passos (um ano de pregões) e calculados dois pagamentos:</p>
+<ul>
+  <li><b>call europeia</b>: <code>max(S(T) − K, 0)</code>. Tem fórmula fechada (Black-Scholes), usada para validar a simulação;</li>
+  <li><b>call asiática</b>: <code>max(média(S) − K, 0)</code>, sobre o preço médio do ano. Não tem fórmula fechada; é o tipo de
+  contrato para o qual Monte Carlo é usado na prática.</li>
+</ul>
+<p>Parâmetros: S<sub>0</sub> = 100, K = 100, r = 5% a.a., σ = 20% a.a., T = 1 ano. O preço estimado é a média dos pagamentos
+descontados por <code>e<sup>−rT</sup></code>. O erro padrão é <code>desvio/√N</code>: para reduzir o erro pela metade é preciso
+quadruplicar o número de trajetórias, por isso o método exige muito processamento.</p>
+<p>Carga: cada trajetória exige 252 números normais (Box-Muller: logaritmo, raiz, seno e cosseno por par) e 252 exponenciais.
+Com 4 milhões de trajetórias são cerca de 10<sup>9</sup> passos, ou 18,6 s em um núcleo.</p>
+
+<h2>2. Implementação</h2>
+<table>
+  <tr><th>Arquivo</th><th style="text-align:left">Conteúdo</th></tr>
+  <tr><td><code>montecarlo.h</code></td><td style="text-align:left">gerador xoshiro256**, Box-Muller, simulação de um bloco, Black-Scholes, impressão</td></tr>
+  <tr><td><code>mc_sequencial.c</code></td><td style="text-align:left">versão sequencial de referência (tempo com <code>clock_gettime</code>)</td></tr>
+  <tr><td><code>mc_mpi.c</code></td><td style="text-align:left">versão paralela com MPI (tempo com <code>MPI_Wtime</code>)</td></tr>
+  <tr><td><code>benchmark.sh</code></td><td style="text-align:left">executa todas as configurações e grava <code>resultados.csv</code></td></tr>
+  <tr><td><code>analisar.py</code></td><td style="text-align:left">calcula médias, speedup e eficiência; gera tabelas, gráficos e os dados do painel</td></tr>
+  <tr><td><code>web/index.html</code></td><td style="text-align:left">painel interativo com os resultados</td></tr>
+</table>
+<p>As duas versões chamam a mesma função de simulação (<code>simular_intervalo</code>). A única diferença entre elas é a divisão do trabalho.</p>
+
+<h3>Estratégia de paralelização</h3>
+<p>O problema é <b>embaraçosamente paralelo</b>: as trajetórias são independentes. A estratégia adotada:</p>
+<ol>
+  <li>As N trajetórias são agrupadas em blocos de 4096. <b>Cada bloco tem seu próprio gerador aleatório</b>, com semente
+  derivada do número do bloco (via splitmix64).</li>
+  <li>O rank 0 lê N e faz <code>MPI_Bcast</code>. Os blocos são divididos em faixas contíguas, uma por processo (os primeiros
+  <code>blocos mod p</code> processos ficam com um bloco a mais). A divisão é estática porque todos os blocos custam o mesmo.</li>
+  <li>Cada processo simula sua faixa <b>sem nenhuma comunicação</b>, acumulando 4 valores: soma e soma dos quadrados de cada pagamento.</li>
+  <li>Um único <code>MPI_Reduce(MPI_SUM)</code> de 4 <code>double</code> leva as somas ao rank 0, que calcula preço e intervalo de confiança.</li>
+</ol>
+<p>Como a semente depende do bloco e não do processo, a sequência de números aleatórios é a mesma para qualquer <i>p</i>:
+a versão paralela simula <b>exatamente as mesmas trajetórias</b> que a sequencial. Isso evita dois erros comuns: semear o
+gerador com o rank (o resultado muda com <i>p</i>) e usar a mesma semente em todos os processos (as trajetórias se repetem e o
+erro não diminui).</p>
+
+<h2>3. Metodologia</h2>
+<table>
+  <tr><th>Item</th><th style="text-align:left">Valor</th></tr>
+  <tr><td>CPU</td><td style="text-align:left">AMD Ryzen 5 5600G: 6 núcleos físicos / 12 threads (SMT), L2 3 MB, L3 16 MB</td></tr>
+  <tr><td>GPU</td><td style="text-align:left">AMD Radeon Graphics integrada (Vega 7). Não utilizada: a versão MPI roda só na CPU</td></tr>
+  <tr><td>Memória</td><td style="text-align:left">16 GB</td></tr>
+  <tr><td>Sistema</td><td style="text-align:left">Ubuntu 22.04 no WSL2, Windows como hospedeiro</td></tr>
+  <tr><td>Compilador / MPI</td><td style="text-align:left">gcc 11.4 com <code>-O2</code>; MPICH 4.0 (<code>mpicc</code>/<code>mpirun</code>), um único nó</td></tr>
+  <tr><td>Tamanhos</td><td style="text-align:left">250 mil, 1 milhão e 4 milhões de trajetórias (× 252 passos)</td></tr>
+  <tr><td>Processos</td><td style="text-align:left">p = 1, 2, 4, 6, 8, 12</td></tr>
+  <tr><td>Repetições</td><td style="text-align:left">5 por configuração; reportada a média e o desvio padrão</td></tr>
+</table>
+<p>O tempo medido vai do <code>MPI_Barrier</code> inicial até o fim do <code>MPI_Reduce</code>: inclui broadcast, simulação e redução,
+e exclui o lançamento dos processos pelo <code>mpirun</code>. Na versão sequencial mede-se só a simulação.
+O speedup <code>S = T<sub>s</sub>/T<sub>p</sub></code> usa o tempo da <b>versão sequencial</b>, não o do MPI com p = 1.
+Não há dataset externo: os dados são gerados pelo programa com semente fixa (<code>20261130</code>).</p>
+
+<h2>4. Verificação dos resultados</h2>
+<table>
+  <tr><th>Trajetórias</th><th>Sequencial: europeia / asiática</th><th>MPI (todos os p): europeia / asiática</th><th>Iguais?</th></tr>
+  <tr><td>250 mil</td><td>10,4234124914 / 5,7588503008</td><td>10,4234124914 / 5,7588503008</td><td>sim</td></tr>
+  <tr><td>1 milhão</td><td>10,4395172490 / 5,7687110969</td><td>10,4395172490 / 5,7687110969</td><td>sim</td></tr>
+  <tr><td>4 milhões</td><td>10,4479716681 / 5,7771948876</td><td>10,4479716681 / 5,7771948876</td><td>sim</td></tr>
+</table>
+<p>Nas 90 execuções MPI, o preço saiu igual ao sequencial em todas as 10 casas impressas. Quanto à correção
+estatística, o preço de Black-Scholes é <b>10,4506</b>. A estimativa com 4 milhões de trajetórias (10,4480 ± 0,0144 no IC 95%)
+contém o valor exato, e o erro diminui com N como esperado (−0,027 → −0,011 → −0,003).</p>
+
+<h2>5. Resultados de desempenho</h2>
+<h3>Tempo de execução (s): média ± desvio padrão de 5 execuções</h3>
+<table>
+  <tr><th>p</th><th>250 mil</th><th>1 milhão</th><th>4 milhões</th></tr>
+  <tr><td>sequencial</td><td>1,153 ± 0,015</td><td>4,881 ± 0,236</td><td>18,582 ± 0,190</td></tr>
+  <tr><td>MPI p=1</td><td>1,154 ± 0,019</td><td>4,694 ± 0,132</td><td>18,661 ± 0,105</td></tr>
+  <tr><td>MPI p=2</td><td>0,634 ± 0,025</td><td>2,677 ± 0,141</td><td>9,853 ± 0,161</td></tr>
+  <tr><td>MPI p=4</td><td>0,333 ± 0,026</td><td>1,343 ± 0,048</td><td>5,301 ± 0,099</td></tr>
+  <tr><td>MPI p=6</td><td>0,267 ± 0,015</td><td>1,012 ± 0,023</td><td>4,093 ± 0,068</td></tr>
+  <tr><td>MPI p=8</td><td>0,220 ± 0,003</td><td>0,989 ± 0,102</td><td>3,428 ± 0,038</td></tr>
+  <tr><td>MPI p=12</td><td>0,203 ± 0,010</td><td>0,832 ± 0,065</td><td>3,130 ± 0,036</td></tr>
+</table>
+
+<div class="figs2">
+  <div><table style="width:100%">
+    <tr><th>p</th><th colspan="3" style="text-align:center">Speedup S</th></tr>
+    <tr><th></th><th>250 mil</th><th>1 mi</th><th>4 mi</th></tr>
+    <tr><td>1</td><td>1,00</td><td>1,04</td><td>1,00</td></tr>
+    <tr><td>2</td><td>1,82</td><td>1,82</td><td>1,89</td></tr>
+    <tr><td>4</td><td>3,46</td><td>3,64</td><td>3,51</td></tr>
+    <tr><td>6</td><td>4,32</td><td>4,82</td><td>4,54</td></tr>
+    <tr><td>8</td><td>5,25</td><td>4,94</td><td>5,42</td></tr>
+    <tr><td>12</td><td><b>5,68</b></td><td><b>5,87</b></td><td><b>5,94</b></td></tr>
+  </table></div>
+  <div><table style="width:100%">
+    <tr><th>p</th><th colspan="3" style="text-align:center">Eficiência E</th></tr>
+    <tr><th></th><th>250 mil</th><th>1 mi</th><th>4 mi</th></tr>
+    <tr><td>1</td><td>100%</td><td>104%</td><td>100%</td></tr>
+    <tr><td>2</td><td>91%</td><td>91%</td><td>94%</td></tr>
+    <tr><td>4</td><td>87%</td><td>91%</td><td>88%</td></tr>
+    <tr><td>6</td><td>72%</td><td>80%</td><td>76%</td></tr>
+    <tr><td>8</td><td>66%</td><td>62%</td><td>68%</td></tr>
+    <tr><td>12</td><td>47%</td><td>49%</td><td>50%</td></tr>
+  </table></div>
+</div>
+<p class="nota">A eficiência de 104% com p = 1 em 1 milhão não é ganho real: o tempo sequencial desse tamanho teve uma execução
+lenta (desvio de 0,24 s), que puxou a média para cima.</p>
+
+<div class="figs2">
+  <img src="graficos/speedup.svg" alt="Speedup">
+  <img src="graficos/eficiencia.svg" alt="Eficiência">
+</div>
+<div class="fig"><img src="graficos/tempos.svg" alt="Tempos"></div>
+
+<h2>6. Discussão</h2>
+<h3>Onde o ganho foi maior</h3>
+<p>O maior speedup foi <b>5,94× com 12 processos e 4 milhões de trajetórias</b> (18,6 s → 3,1 s). Até p = 4 a eficiência fica
+perto de 90%; com p = 6, um processo por núcleo físico, fica entre 72% e 80%. O speedup é parecido nos três tamanhos porque a
+parte paralelizável é praticamente 100% em qualquer tamanho: não há leitura de dados, a comunicação é fixa (4 números) e
+cada processo usa poucos bytes de memória. Ainda assim, a maior entrada tem a melhor eficiência com p = 2, 8 e 12, porque o custo fixo de
+iniciar e sincronizar pesa menos em execuções mais longas.</p>
+
+<h3>Gargalos encontrados</h3>
+<p>A versão MPI imprime o menor e o maior tempo de cálculo entre os processos e o tempo gasto em comunicação e espera.
+Para 1 milhão de trajetórias:</p>
+<table>
+  <tr><th>p</th><th>cálculo (proc. mais rápido)</th><th>cálculo (proc. mais lento)</th><th>comunicação + espera</th></tr>
+  <tr><td>2</td><td>2,519 s</td><td>2,598 s</td><td>0,1 ms</td></tr>
+  <tr><td>6</td><td>0,896 s</td><td>0,955 s</td><td>0,1 ms</td></tr>
+  <tr><td>8</td><td>0,772 s</td><td>0,816 s</td><td>&lt; 0,1 ms</td></tr>
+  <tr><td>12</td><td>0,667 s</td><td>0,828 s</td><td>0,1 ms</td></tr>
+</table>
+<p>A comunicação é <b>desprezível</b> (≈ 0,1 ms). As perdas vêm do hardware e do sistema:</p>
+<ul>
+  <li><b>Frequência do processador.</b> Com um só núcleo ativo, o Ryzen sobe para o clock máximo de turbo; com mais núcleos ativos,
+  o clock cai. Com p = 2, cada processo faz metade do trabalho, mas leva 2,60 s em vez de 4,88/2 = 2,44 s: cada núcleo
+  ficou cerca de 6% mais lento. Esse efeito cresce com p e explica boa parte da eficiência abaixo de 100% até p = 6.</li>
+  <li><b>Núcleos lógicos (SMT).</b> A máquina tem 6 núcleos físicos. Com p = 8 ou 12, dois processos dividem o mesmo núcleo e
+  disputam as mesmas unidades de ponto flutuante (o código é dominado por <code>exp</code>, <code>log</code>, <code>sin</code>/<code>cos</code>).
+  Passar de 6 para 12 processos (o dobro) aumentou o speedup só de 4,54 para 5,94 (+31%), e a eficiência caiu para cerca de 50%.</li>
+  <li><b>Interferência do sistema operacional.</b> Com 12 processos nenhuma CPU lógica fica livre para o Windows e o WSL. O
+  <code>MPI_Reduce</code> espera o processo mais lento, então qualquer atividade em segundo plano atrasa todos: com p = 12 o processo mais
+  lento levou 24% a mais que o mais rápido, contra 6% com p = 6. Numa primeira rodada de medições, p = 12 levou
+  <b>4,27 ± 0,79 s</b> em 4 milhões (speedup 4,4, pior que p = 8). Na rodada final foram 3,13 ± 0,04 s. Em 4 milhões, as outras
+  configurações mudaram menos de 3% entre as rodadas. Só p = 12, que não deixa nenhuma CPU livre, foi tão sensível ao que mais
+  rodava na máquina. Isso mostra por que é preciso repetir as medições e reportar o desvio.</li>
+  <li><b>Desbalanceamento de carga</b> não vem do algoritmo: todos os processos recebem o mesmo número de blocos (±1)
+  e todos os blocos custam o mesmo. As diferenças entre os processos vêm dos três itens acima.</li>
+</ul>
+
+<h3>Relação com a Lei de Amdahl</h3>
+<p>A Lei de Amdahl diz que, se uma fração <i>f</i> do programa é serial, o speedup máximo é
+<code>S(p) = 1 / (f + (1−f)/p)</code>, limitado a <code>1/f</code>. Neste programa a parte serial de fato (leitura de N, broadcast,
+redução de 4 números e o cálculo final) leva menos de 0,1 ms. Com <i>f</i> ≈ 10<sup>−4</sup>, Amdahl permitiria speedup
+de quase 12 com 12 processos.</p>
+<p>A fração serial experimental (métrica de Karp-Flatt, <code>e = (1/S − 1/p)/(1 − 1/p)</code>) mostra outra coisa:</p>
+<table>
+  <tr><th>p</th><th>2</th><th>4</th><th>6</th><th>8</th><th>12</th></tr>
+  <tr><td>250 mil</td><td>0,100</td><td>0,052</td><td>0,078</td><td>0,075</td><td>0,101</td></tr>
+  <tr><td>1 milhão</td><td>0,097</td><td>0,033</td><td>0,049</td><td>0,089</td><td>0,095</td></tr>
+  <tr><td>4 milhões</td><td>0,060</td><td>0,047</td><td>0,064</td><td>0,068</td><td>0,093</td></tr>
+</table>
+<p>Para 4 milhões, o valor fica entre 5% e 7% até p = 8, como se o programa tivesse uma parte serial de cerca de 6%. Essa parte não
+existe no código: ela representa os gargalos de hardware. A queda do clock e o compartilhamento dos núcleos se comportam como uma parte serial.
+Com <i>f</i> = 6%, Amdahl prevê speedup de 7,2 com p = 12, mas o medido foi 5,9. A fração sobe para 9% com p = 12, o que
+indica um custo que cresce com <i>p</i> (o SMT), e não uma fração serial fixa. Nos tamanhos menores os valores oscilam mais
+porque as execuções são curtas e o ruído pesa mais.</p>
+<p>Conclusão: o algoritmo segue Amdahl com <i>f</i> ≈ 0 e deveria escalar quase linearmente em um cluster com mais núcleos físicos,
+que é o caso mais favorável para MPI. Em uma máquina só, o limite real é o número de núcleos físicos e o clock quando todos estão
+ativos. Pela Lei de Gustafson, aumentar N junto com p manteria a eficiência alta, porque o trabalho paralelo cresce e a parte
+serial continua constante.</p>
+
+<h2>7. Compilação e execução</h2>
+<pre>sudo apt install mpich              # ou openmpi-bin libopenmpi-dev
+
+gcc -O2 -Wall -o mc_sequencial mc_sequencial.c -lm
+mpicc -O2 -Wall -o mc_mpi mc_mpi.c -lm
+
+./mc_sequencial 1000000             # [trajetorias]
+mpirun -np 6 ./mc_mpi 1000000
+
+./benchmark.sh                      # todas as configurações -> resultados.csv (~8 min)
+python3 analisar.py                 # tabelas.md, graficos/*.svg e web/dados.js
+explorer.exe web/index.html         # painel interativo (ou abrir o arquivo no navegador)</pre>
+<p class="nota">Com Open MPI, rodar mais processos que núcleos físicos pode exigir <code>mpirun --use-hwthread-cpus</code> ou <code>--oversubscribe</code>.</p>
+
+</body>
+</html>
