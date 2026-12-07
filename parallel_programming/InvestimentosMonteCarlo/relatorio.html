@@ -155,7 +155,7 @@ parte paralelizável é praticamente 100% em qualquer tamanho: não há leitura 
 cada processo usa poucos bytes de memória. Ainda assim, a maior entrada tem a melhor eficiência com p = 2, 8 e 12, porque o custo fixo de
 iniciar e sincronizar pesa menos em execuções mais longas.</p>
 
-<h3>Gargalos encontrados</h3>
+<h3 id="gargalos">Gargalos encontrados</h3>
 <p>A versão MPI imprime o menor e o maior tempo de cálculo entre os processos e o tempo gasto em comunicação e espera.
 Para 1 milhão de trajetórias:</p>
 <table>
@@ -183,7 +183,7 @@ Para 1 milhão de trajetórias:</p>
   e todos os blocos custam o mesmo. As diferenças entre os processos vêm dos três itens acima.</li>
 </ul>
 
-<h3>Relação com a Lei de Amdahl</h3>
+<h3 id="amdahl">Relação com a Lei de Amdahl</h3>
 <p>A Lei de Amdahl diz que, se uma fração <i>f</i> do programa é serial, o speedup máximo é
 <code>S(p) = 1 / (f + (1−f)/p)</code>, limitado a <code>1/f</code>. Neste programa a parte serial de fato (leitura de N, broadcast,
 redução de 4 números e o cálculo final) leva menos de 0,1 ms. Com <i>f</i> ≈ 10<sup>−4</sup>, Amdahl permitiria speedup

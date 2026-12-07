@@ -174,6 +174,7 @@ td.best { font-weight: 600; color: var(--good); }
   .card { padding: 14px 12px 10px; }
 }
 @media (prefers-reduced-motion: reduce) { .tip { transition: none; } }
+  [id] { scroll-margin-top: 16px; }
 </style>
 </head>
 <body>
@@ -187,7 +188,7 @@ td.best { font-weight: 600; color: var(--good); }
     <div class="meta">Ryzen 5 5600G · 6 núcleos / 12 threads · MPICH 4.0</div>
   </header>
 
-  <section class="hero">
+  <section class="hero" id="topo">
     <div class="hero-text">
       <span class="eyebrow">Precificação de opções · memória distribuída</span>
       <h1>Milhões de trajetórias de preço, divididas entre processos MPI</h1>
@@ -214,7 +215,7 @@ td.best { font-weight: 600; color: var(--good); }
       Speedup <code>S = Ts / Tp</code>, eficiência <code>E = S / p</code>.</p>
   </div>
 
-  <section class="grid2">
+  <section class="grid2" id="graficos">
     <article class="card">
       <div class="card-head"><h2>Speedup</h2><p>em relação à versão sequencial</p></div>
       <div class="legend" id="leg-speed"></div>
@@ -227,12 +228,12 @@ td.best { font-weight: 600; color: var(--good); }
     </article>
   </section>
 
-  <article class="card">
+  <article class="card" id="tempo">
     <div class="card-head"><h2 id="t-title">Tempo de execução</h2><p>barra = média · pontos = cada execução</p></div>
     <div class="chart" id="ch-time"></div>
   </article>
 
-  <section style="display:grid;gap:14px">
+  <section style="display:grid;gap:14px" id="verificacao">
     <div class="card-head"><h2>O resultado paralelo é o mesmo?</h2><p id="v-sub"></p></div>
     <div class="verif" id="verif"></div>
   </section>
@@ -242,7 +243,7 @@ td.best { font-weight: 600; color: var(--good); }
     <div class="tablewrap"><table id="tbl"></table></div>
   </section>
 
-  <section class="notes">
+  <section class="notes" id="notas">
     <div class="note"><span class="tag">Comunicação</span><p>Um <code>MPI_Bcast</code> no início e um <code>MPI_Reduce</code> de 4 valores no fim: cerca de 0,1 ms por execução. O tempo perdido não está na rede.</p></div>
     <div class="note"><span class="tag">Núcleos físicos</span><p>Acima de 6 processos, dois dividem o mesmo núcleo (SMT) e disputam as unidades de ponto flutuante: dobrar de 6 para 12 processos rende só +31%. Com 12, não sobra CPU para o sistema, então o tempo fica mais sensível a outros programas.</p></div>
     <div class="note"><span class="tag">Lei de Amdahl</span><p>A parte serial do código é quase zero, mas as medidas se comportam como se ~6% fosse serial (Karp-Flatt). Esses 6% vêm da queda do clock turbo com mais núcleos ativos e do SMT.</p></div>
@@ -576,6 +577,14 @@ matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => D &&
 
 if (window.RESULTADOS_CSV) iniciar(window.RESULTADOS_CSV, "resultados.csv");
 else document.getElementById("src").innerHTML = `<span class="err">web/dados.js não encontrado. Rode <code>python3 analisar.py</code> ou abra o resultados.csv pelo botão.</span>`;
+
+/* links com âncora (ex.: index.html#verificacao): rola depois que os gráficos foram desenhados */
+const irParaAncora = () => {
+  const alvo = location.hash && document.getElementById(decodeURIComponent(location.hash.slice(1)));
+  if (alvo) alvo.scrollIntoView({ block: "start" });
+};
+addEventListener("load", () => requestAnimationFrame(irParaAncora));
+addEventListener("hashchange", irParaAncora);
 </script>
 </body>
 </html>
